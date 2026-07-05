@@ -1,0 +1,313 @@
+<!DOCTYPE html>  <html lang="en">  
+<head>  
+<meta charset="UTF-8">  
+<meta name="viewport" content="width=device-width, initial-scale=1.0">  
+<title>RWACONNECT</title>  
+<script src="https://cdn.tailwindcss.com"></script>  
+</head>  <body class="bg-yellow-50">
+<div id="login-screen" class="max-w-md mx-auto mt-20 bg-white p-6 rounded-lg shadow">
+
+  <input id="emailInput" type="email" placeholder="Email"
+         class="w-full border p-2 rounded mb-2">
+
+  <input id="passwordInput" type="password" placeholder="Password"
+         class="w-full border p-2 rounded mb-3">
+
+  <button onclick="signIn()"
+          class="w-full bg-blue-700 text-white py-2 rounded mb-2">
+    Sign In
+  </button>
+
+  <button onclick="signUp()"
+          class="w-full bg-green-600 text-white py-2 rounded">
+    Sign Up
+  </button>
+</div>
+
+<div id="app-screen" style="display:none;">  
+  <div class="max-w-3xl mx-auto pb-20">    <!-- TOP BAR - BLUE -->    <div class="bg-blue-700 text-white p-3 flex justify-around sticky top-0 z-10 shadow-lg">  
+
+    <button onclick="showTab('home')" class="font-bold">🏠 Home</button>  
+    <button onclick="showTab('chat')" class="font-bold">💬 Chat</button>  
+    <button onclick="showTab('notif')" class="font-bold">🔔 <span id="notifCount" class="bg-green-500 rounded-full px-2 text-xs">0</span></button>  
+    <button onclick="showTab('profile')" class="font-bold">👤 Profile</button>  
+  </div>    <!-- HOME TAB -->    <div id="home-tab">  
+    <div class="bg-white p-4 m-4 rounded-lg shadow border-l-4 border-green-600">  
+      <h1 class="text-2xl font-bold text-blue-700 text-center mb-3">RWACONNECT</h1>  
+      <textarea id="postContent" class="w-full border-2 border-yellow-400 p-2 rounded" placeholder="What's on your mind?"></textarea>  
+<input type="file" id="fileInput" accept="image/*,video/*" class="w-full mt-2 border p-1 rounded">  
+<button id="postBtn" class="w-full mt-3 bg-blue-700 text-white py-2 rounded-lg font-bold">POST</button>  
+    </div>  
+    <div id="feed" class="m-4"></div>  
+  </div>    <!-- PROFILE TAB -->    <div id="profile-tab" style="display:none;">  
+    <div class="bg-white p-4 m-4 rounded-lg shadow border-t-4 border-green-600 text-center">  
+      <img src="https://i.pravatar.cc/150" class="w-24 h-24 rounded-full mx-auto border-4 border-blue-700">  
+      <h2 id="profileName" class="font-bold text-xl mt-2 text-blue-700">User</h2>
+      <button id="followBtn" onclick="toggleFollow('demo-user-456')" class="bg-yellow-400 text-blue-900 px-6 py-2 rounded-lg mt-3 font-bold">FOLLOW</button>  
+      <p class="mt-3 text-green-700 font-bold"><span id="followersCount">0</span> Followers | <span id="followingCount">0</span> Following</p>  
+    </div>  
+  </div>    <!-- CHAT TAB -->    <div id="chat-tab" style="display:none;">  
+    <div class="bg-white p-4 m-4 rounded-lg shadow border-l-4 border-yellow-400">  
+      <h2 class="font-bold text-xl text-blue-700 mb-3">Messages</h2>  
+      <div id="chatBox" class="h-80 overflow-y-auto border-2 border-green-600 p-2 rounded mb-2"></div>  
+      <div class="flex gap-2">  
+        <input id="messageInput" class="w-full border-2 border-yellow-400 p-2 rounded" placeholder="Type a message...">  
+        <button onclick="sendMessage()" class="bg-green-600 text-white px-4 rounded-lg font-bold">SEND</button>  
+      </div>  
+    </div>  
+  </div>    <!-- NOTIFICATION TAB -->    <div id="notif-tab" style="display:none;">  
+    <div class="bg-white p-4 m-4 rounded-lg shadow border-t-4 border-blue-700">  
+      <h2 class="font-bold text-xl text-blue-700 mb-3">Notifications</h2>  
+      <div id="notifications-list"><p class="text-gray-400">No notifications yet</p></div>  
+    </div>  
+  </div>  </div>  <!-- FIREBASE -->  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-storage.js"></script>  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>  <script>  
+var firebaseConfig = {  
+  apiKey: "AIzaSyCcDOTAopyqgxBvbfwJJz1CSSMUOUjnfeM",  
+  authDomain: "rwaconnect-v3.firebaseapp.com",  
+  projectId: "rwaconnect-v3",  
+  storageBucket: "rwaconnect-v3.appspot.com",  
+  messagingSenderId: "806912867671",  
+  appId: "1:806912867671:web:27d9a940980d29a0cc9212"  
+};  
+firebase.initializeApp(firebaseConfig);  
+var db = firebase.firestore();  
+var storage = firebase.storage();  
+var auth = firebase.auth();  
+  
+var currentUser = {uid: "demo-user-123", name: "Demo User"}  
+  
+// TABS  
+function showTab(tab){  
+  document.getElementById('home-tab').style.display = 'none';  
+  document.getElementById('profile-tab').style.display = 'none';  
+  document.getElementById('chat-tab').style.display = 'none';  
+  document.getElementById('notif-tab').style.display = 'none';  
+  document.getElementById(tab + '-tab').style.display = 'block';  
+}  
+showTab('home');  
+  
+// POST WITH PHOTO/VIDEO  
+document.getElementById("postBtn").onclick = function() {  
+  var content = document.getElementById("postContent").value;  
+  var file = document.getElementById("fileInput").files[0];  
+  
+  if(content == "" &&!file) return alert("Write something or add photo/video");  
+  
+  document.getElementById("postBtn").innerText = "UPLOADING...";  
+  document.getElementById("postBtn").disabled = true;  
+  
+  if(file){  
+    var fileRef = storage.ref().child('posts/' + Date.now() + '-' + file.name);  
+    fileRef.put(file).then(function(snapshot){  
+      return snapshot.ref.getDownloadURL();  
+    }).then(function(url){  
+      savePost(content, url, file.type);  
+    });  
+  } else {  
+    savePost(content, "", "");  
+  }  
+}; // <-- THIS WAS MISSING  
+  
+function savePost(content, fileUrl, fileType){  
+  db.collection("posts").add({  
+    uid: currentUser.uid,  
+    author: currentUser.name,  
+    content: content,  
+    fileUrl: fileUrl,  
+    fileType: fileType  
+  }).then(function(){  
+    document.getElementById("postContent").value = "";  
+    document.getElementById("fileInput").value = "";  
+    document.getElementById("postBtn").innerText = "POST";  
+    document.getElementById("postBtn").disabled = false;  
+  });  
+}  
+  
+// LOAD POSTS WITH LIKE + COMMENT  
+db.collection("posts").onSnapshot(function(snapshot){  
+  var feed = document.getElementById("feed");  
+  feed.innerHTML = "";  
+  snapshot.forEach(function(doc){  
+    var p = doc.data();  
+    var postId = doc.id;  
+    var media = "";  
+    if(p.fileType && p.fileType.startsWith("image/")){  
+      media = "<img src='" + p.fileUrl + "' class='w-full rounded mt-2'>";  
+    }  
+    if(p.fileType && p.fileType.startsWith("video/")){  
+      media = "<video src='" + p.fileUrl + "' controls class='w-full rounded mt-2'></video>";  
+    }  
+  
+    var postHTML =   
+      "<div class='bg-white p-4 rounded-lg shadow mb-3'>" +  
+        "<b class='text-blue-700'>" + p.author + "</b>" +  
+        "<p class='mt-1'>" + p.content + "</p>" +  
+        media +  
+        "<div class='flex gap-4 mt-3 border-t pt-2'>" +  
+          "<button onclick=\"likePost('" + postId + "')\" class='text-blue-700 font-bold'>Like <span id='like-" + postId + "'>0</span></button>" +  
+          "<button onclick=\"showComments('" + postId + "')\" class='text-green-700 font-bold'>Comment</button>" +  
+        "</div>" +  
+        "<div id='comments-" + postId + "' style='display:none;' class='mt-2'>" +  
+          "<div id='comment-list-" + postId + "' class='mb-2'></div>" +  
+          "<div class='flex gap-2'>" +  
+            "<input id='comment-input-" + postId + "' class='w-full border p-1 rounded' placeholder='Write a comment...'>" +  
+            "<button onclick=\"addComment('" + postId + "')\" class='bg-green-600 text-white px-3 rounded'>Send</button>" +  
+          "</div>" +  
+        "</div>" +  
+      "</div>";  
+  
+    feed.innerHTML = postHTML + feed.innerHTML;  
+      
+    loadLikes(postId);  
+    loadComments(postId);  
+  });  
+});  
+  
+// FOLLOW  
+function toggleFollow(uid){  
+  var btn = document.getElementById("followBtn");  
+  if(btn.innerText == "FOLLOW"){  
+    db.collection("follows").add({follower: currentUser.uid, following: uid});  
+    btn.innerText = "FOLLOWING";  
+    btn.className = "bg-green-600 text-white px-6 py-2 rounded-lg mt-3 font-bold";  
+  } else {  
+    db.collection("follows").where("follower", "==", currentUser.uid).where("following", "==", uid).get().then(function(snap){  
+      snap.forEach(function(doc){doc.ref.delete()});  
+    });  
+    btn.innerText = "FOLLOW";  
+    btn.className = "bg-yellow-400 text-blue-900 px-6 py-2 rounded-lg mt-3 font-bold";  
+  }  
+}  
+  
+// COUNTS  
+db.collection("follows").where("follower", "==", currentUser.uid).onSnapshot(function(snap){  
+  document.getElementById("followingCount").innerText = snap.size;  
+});  
+db.collection("follows").where("following", "==", "demo-user-456").onSnapshot(function(snap){  
+  document.getElementById("followersCount").innerText = snap.size;  
+});  
+  
+// CHAT  
+function sendMessage(){  
+  var msg = document.getElementById("messageInput").value;  
+  if(msg!= ""){  
+    db.collection("messages").add({from: currentUser.uid, text: msg});  
+    document.getElementById("messageInput").value = "";  
+  }  
+}  
+  
+db.collection("messages").onSnapshot(function(snapshot){  
+  var chat = document.getElementById("chatBox");  
+  chat.innerHTML = "";  
+  snapshot.forEach(function(doc){  
+    chat.innerHTML = chat.innerHTML + "<div class='bg-yellow-100 p-2 rounded mb-1'>" + doc.data().text + "</div>";  
+  });  
+});  
+  
+// LIKE + COMMENT  
+function likePost(postId){  
+  db.collection("likes").add({postId: postId, user: currentUser.uid});  
+}  
+  
+function loadLikes(postId){  
+  db.collection("likes").where("postId", "==", postId).onSnapshot(function(snap){  
+    document.getElementById('like-' + postId).innerText = snap.size;  
+  });  
+}  
+  
+function showComments(postId){  
+  var box = document.getElementById('comments-' + postId);  
+  box.style.display = box.style.display == 'none'? 'block' : 'none';  
+}  
+  
+function addComment(postId){  
+  var input = document.getElementById('comment-input-' + postId);  
+  var text = input.value;  
+  if(text!= ""){  
+    db.collection("comments").add({  
+      postId: postId,  
+      user: currentUser.name,  
+      text: text  
+    });  
+    input.value = "";  
+  }  
+}  
+  
+function loadComments(postId){  
+  db.collection("comments").where("postId", "==", postId).onSnapshot(function(snap){  
+    var list = document.getElementById('comment-list-' + postId);  
+    list.innerHTML = "";  
+    snap.forEach(function(doc){  
+      var c = doc.data();  
+      list.innerHTML = list.innerHTML + "<div class='bg-gray-100 p-2 rounded mb-1'><b>" + c.user + ":</b> " + c.text + "</div>";  
+    });  
+  });  
+}  
+var auth = firebase.auth();  
+  
+function signUp(){  
+  var email = prompt("Email");  
+  var password = prompt("Password");  
+  
+  auth.createUserWithEmailAndPassword(email, password)  
+  .then(function(){  
+    alert("Account created");  
+  })  
+  .catch(function(error){  
+    alert(error.message);  
+  });  
+}  
+  
+function signIn(){  
+  var email = prompt("Email");  
+  var password = prompt("Password");  
+  
+  auth.signInWithEmailAndPassword(email, password)  
+  .then(function(){  
+    alert("Login successful");  
+  }).then(function(userCredential){  
+    alert("Login successful");  
+  
+    document.getElementById("loginScreen").style.display = "none";  
+    document.getElementById("appScreen").style.display = "block";  
+  
+    currentUser = {  
+        uid: userCredential.user.uid,  
+        name: userCredential.user.email  
+    };document.getElementById("profileName").innerText =
+  userCredential.user.email;
+})  
+  .catch(function(error){  
+    alert(error.message);  
+  });  
+function logout(){  
+  auth.signOut().then(function(){  
+    location.reload();  
+  });  
+}  
+}  
+function signIn(){  
+  var email = document.getElementById("emailInput").value;  
+  var password = document.getElementById("passwordInput").value;  
+  
+  auth.signInWithEmailAndPassword(email, password)  
+  .then(function(userCredential){  
+  
+    alert("Login successful");  
+  
+    // 👉 CHANGE SCREEN HERE  
+    document.getElementById("login-screen").style.display = "none";  
+    document.getElementById("app-screen").style.display = "block";  
+  
+    // 👉 SAVE USER  
+    currentUser = {  
+      uid: userCredential.user.uid,  
+      name: userCredential.user.email  
+    };  
+  
+  })  
+  .catch(function(error){  
+    alert(error.message);  
+  });  
+}</script>  </body>  
+</html>  
